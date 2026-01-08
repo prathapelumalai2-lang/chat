@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Chat Room</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+        }
+        .room-title {
+            font-size: 22px;
+            font-weight: 600;
+        }
+        .room-sub {
+            font-size: 13px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+        #chat-log {
+            width: 100%;
+            height: 300px;
+            resize: none;
+        }
+        #chat-message-input {
+            width: 80%;
+        }
+    </style>
+</head>
+<body>
+
+<h2 class="room-title">Chat Room</h2>
+<div </div>
+
+<textarea id="chat-log" readonly></textarea><br><br>
+
+<input id="chat-message-input" type="text" autocomplete="off" placeholder="Type message..." />
+<button id="chat-message-submit">Send</button>
+
+<script>
+const roomId = "{{ room_id }}";
+const chatLog = document.getElementById("chat-log");
+const input = document.getElementById("chat-message-input");
+
+// ---------------- 1️⃣ LOAD CHAT HISTORY ----------------
+fetch(`/chat/history/${roomId}/`)
+    .then(res => res.json())
+    .then(messages => {
+        messages.forEach(msg => {
+            if (msg.visibility === "active") {
+                chatLog.value += msg.sender_id + ": " + msg.content + "\n";
+            }
+        });
+        chatLog.scrollTop = chatLog.scrollHeight;
+    });
+
+// ---------------- 2️⃣ WEBSOCKET CONNECT ----------------
+const socket = new WebSocket(
+    "ws://" + window.location.host + "/ws/chat/" + roomId + "/"
+);
+
+socket.onopen = () => {
+    console.log("WebSocket connected");
+};
+
+socket.onmessage = function(e) {
+    const data = JSON.parse(e.data);
+
+    // NEW MESSAGE
+    if (data.type === "message") {
+        const msg = data.data;
+        chatLog.value += msg.sender_id + ": " + msg.content + "\n";
+    }
+
+    // DELETE MESSAGE (soft delete)
+    if (data.type === "delete") {
+        chatLog.value += "[message deleted]\n";
+    }
+
+    chatLog.scrollTop = chatLog.scrollHeight;
+};
+
+socket.onclose = () => {
+    console.log("WebSocket closed");
+};
+
+// ---------------- 3️⃣ SEND MESSAGE ----------------
+function sendMessage() {
+    if (socket.readyState !== WebSocket.OPEN) return;
+
+    const text = input.value.trim();
+    if (!text) return;
+
+    socket.send(JSON.stringify({
+        action: "send",
+        content: text
+    }));
+
+    input.value = "";
+}
+
+document.getElementById("chat-message-submit").onclick = sendMessage;
+
+input.addEventListener("keypress", function(e) {
+    if (e.key === "Enter") {
+        e.preventDefault();
+        sendMessage();
+    }
+});
+</script>
+
+</body>
+</html>
